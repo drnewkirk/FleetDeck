@@ -1,11 +1,15 @@
 {
   "name": "fleetdeck",
-  "version-string": "0.1.0",
+  "version-string": "0.2.0",
   "dependencies": [
     "glfw3",
     {
       "name": "imgui",
-      "features": ["glfw-binding", "opengl3-binding"]
-    }
+      "features": [
+        "glfw-binding",
+        "opengl3-binding"
+      ]
+    },
+    "nativefiledialog-extended"
   ]
 }

@@ -7,12 +7,8 @@
 
 namespace fleetdeck {
 
-DeviceView::DeviceView() {
-#ifdef _WIN32
-    std::snprintf(adbPath_.data(), adbPath_.size(), "%s", "adb.exe");
-#else
-    std::snprintf(adbPath_.data(), adbPath_.size(), "%s", "adb");
-#endif
+DeviceView::DeviceView() : paths_(loadPaths(settingsFile())), installation_(paths_) {
+    setInput(adbPath_.data(), adbPath_.size(), paths_.adb);
     refresh();
 }
 
@@ -21,6 +17,7 @@ void DeviceView::refresh() {
     status_ = "Discovering ADB devices...";
     failed_ = false;
     std::string path(adbPath_.data());
+    paths_.adb = path;
     discovery_ = std::async(std::launch::async, [path] { return discoverDevices(path); });
 }
 
@@ -45,6 +42,8 @@ void DeviceView::collect() {
             });
         });
         status_ = "ADB ready. " + std::to_string(devices_.size()) + " device(s) detected.";
+        std::string error;
+        if (!savePaths(settingsFile(), paths_, error)) status_ += " | " + error;
     } catch (const std::exception& e) {
         failed_ = true;
         status_ = e.what();
@@ -57,16 +56,51 @@ void DeviceView::draw() {
     collect();
     ImGui::TextUnformatted("FleetDeck");
     ImGui::SameLine();
-    ImGui::TextDisabled("v0.1.0");
-    ImGui::TextColored(ImVec4(0.38f, 0.65f, 0.98f, 1), "Devices");
+    ImGui::TextDisabled("v0.2.0");
     ImGui::Separator();
-    ImGui::Spacing();
+    if (ImGui::BeginTabBar("mainTabs")) {
+        if (ImGui::BeginTabItem("Devices")) {
+            drawDevices();
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Installation Sources")) {
+            installation_.draw();
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
+    }
+}
 
+void DeviceView::drawDevices() {
+    ImGui::Spacing();
+    ImGui::TextUnformatted("ADB executable");
     ImGui::BeginDisabled(discovery_.valid());
-    ImGui::SetNextItemWidth(-130);
+    ImGui::SetNextItemWidth(-250);
     ImGui::InputTextWithHint("##adb", "ADB executable path", adbPath_.data(), adbPath_.size());
     ImGui::SameLine();
     if (ImGui::Button("Refresh", ImVec2(108, 0))) refresh();
+    ImGui::SameLine();
+    if (ImGui::Button("Browse...", ImVec2(108, 0))) {
+        std::string path(adbPath_.data()), error;
+#ifdef _WIN32
+        bool selected = browseFile(path, "Executables", "exe", error);
+#else
+        bool selected = browseFile(path, nullptr, nullptr, error);
+#endif
+        if (selected) {
+            if (path.size() < adbPath_.size()) {
+                setInput(adbPath_.data(), adbPath_.size(), path);
+                refresh();
+            } else { failed_ = true; status_ = "Selected path exceeds supported length."; }
+        } else if (!error.empty()) { failed_ = true; status_ = error; }
+    }
+    if (ImGui::SmallButton("Auto-detect ADB")) {
+        auto path = findAdb();
+        if (path.size() < adbPath_.size()) {
+            setInput(adbPath_.data(), adbPath_.size(), path);
+            refresh();
+        } else { failed_ = true; status_ = "Detected path exceeds supported length."; }
+    }
     ImGui::EndDisabled();
     ImGui::TextColored(failed_ ? ImVec4(0.98f, 0.39f, 0.39f, 1) :
                                  ImVec4(0.53f, 0.79f, 0.97f, 1), "%s", status_.c_str());

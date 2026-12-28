@@ -2,18 +2,32 @@
 
 Native, offline-first provisioning and support console for Operations Workstation.
 
-## Phase 1 (v0.1.0)
+## Phase 2 (v0.2.0)
 
-A working starter project for C++20, CMake, Dear ImGui, GLFW, and OpenGL 3.3.
-The device panel discovers ADB devices using `adb devices -l`, displays model
-and transport when reported by ADB, and allows selecting authorized tablets
-for future operations. Device discovery runs off the UI thread. This milestone
-does not change tablet settings, install APKs, or run provisioning.
+FleetDeck discovers ADB devices using `adb devices -l`, displays model and
+transport, and lets users select authorized tablets. The new Installation
+Sources tab has native file pickers for the Workstation and Browser Print APKs,
+along with an AAPT inspection tool that displays each package name and version
+and flags mismatched packages. Select Inspect APKs after choosing files.
 
-The project includes a shell-free process layer for Linux and Windows. ADB is
-required separately for now; it can be on PATH or selected by typing its full
-executable path into the UI. Already-connected wireless ADB devices appear in
-the list; wireless pairing/connect controls will be added later.
+FleetDeck locates ADB in the Android SDK environment, standard SDK directories,
+or PATH. It also searches installed numeric build-tools releases for aapt or
+aapt2. Browse or type paths manually when automatic discovery fails.
+
+File paths are saved locally in `~/.config/FleetDeck/paths.conf` (or
+`$XDG_CONFIG_HOME/FleetDeck/paths.conf`) on Linux and
+`%LOCALAPPDATA%/FleetDeck/paths.conf` on Windows. These settings contain only
+file locations, not fleet credentials. Browse actions save paths automatically;
+typed APK paths can be saved with Save paths. Successful ADB refreshes also
+save paths. No APKs or platform tools are bundled.
+
+Device discovery and APK inspection run off the GUI thread. This milestone
+does not modify tablets, install APKs, or verify APK signatures. Previously
+connected wireless ADB devices appear in the table; pairing/connect controls
+will be added later.
+
+For an existing CLion project, merge the updated files into the project and
+reload CMake, keeping your existing vcpkg toolchain option.
 
 ## CLion setup on Fedora
 
@@ -21,7 +35,7 @@ Install prerequisites if needed:
 
 ```sh
 sudo dnf install gcc-c++ cmake ninja-build git curl zip unzip tar \
-  pkgconf-pkg-config autoconf automake libtool \
+  pkgconf-pkg-config autoconf autoconf-archive automake libtool dbus-devel gtk3-devel \
   libX11-devel libXext-devel libXrandr-devel libXinerama-devel \
   libXcursor-devel libXi-devel mesa-libGL-devel wayland-devel \
   wayland-protocols-devel libxkbcommon-devel
@@ -64,7 +78,7 @@ Use CMake options in the CLion profile:
 ```
 
 The project contains both Windows and Linux process implementations. The Windows
-build, GUI, and deployment package have not yet been validated.
+build and deployment package have not yet been validated.
 
 ## Core tests
 
@@ -75,12 +89,11 @@ ctest --test-dir build-core --output-on-failure
 ```
 
 No Android hardware is needed to run core tests. Linux tests were also run with
-G++ directly. Full CMake/ImGui builds require dependencies not available in the
-source-generation environment.
+G++ directly. The Phase 1 GUI was tested on Fedora by the project owner. The updated GUI, native file dialogs and Windows build still need validation.
 
 ## Planned milestones
 
-- Installation Sources: native APK and JSON file pickers, package/signature checks.
+- Fleet JSON file picker and signature verification before installation.
 - Fleet configuration editor with the existing private JSON format and credentials.
 - Selectable provisioning steps with validation and safe defaults (network optional,
   device MAC required when operational Wi-Fi is selected, auto-rotate off,

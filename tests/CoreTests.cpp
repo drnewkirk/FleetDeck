@@ -1,4 +1,7 @@
 #include "adb/AdbClient.hpp"
+#include "config/Paths.hpp"
+#include "apk/ApkInfo.hpp"
+#include <fstream>
 #include <iostream>
 #include <cstdlib>
 #include <thread>
@@ -49,6 +52,40 @@ int main(int argc, char** argv) {
     check(slow.timedOut && !slow.ok(), "process timeout");
     const auto missing = runProcess("fleetdeck-nonexistent-executable-01234", {});
     check(!missing.ok() && !missing.error.empty(), "missing executable handled");
+
+    const auto apk = parseBadging("package: name='com.example.workstation' versionCode='2' versionName='1.0.0-rc2'\n");
+    check(apk.valid() && apk.packageName == WorkstationPackage
+          && apk.versionName == "1.0.0-rc2" && apk.versionCode == "2", "APK metadata parsed");
+    const auto wrong = parseBadging("package: name='other.app' versionCode='1' versionName='1'\n");
+    check(wrong.valid() && wrong.packageName != BrowserPrintPackage, "wrong APK distinguished");
+    check(!parseBadging("error: invalid APK").valid(), "invalid metadata rejected");
+
+    const auto temp = fs::temp_directory_path() / ("fleetdeck-tests-" +
+        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(temp);
+    Paths paths{"adb path with spaces", "aapt path", "a/b with spaces.apk", "C:\\test\\print.apk"};
+    std::string error;
+    check(savePaths(temp / "paths.conf", paths, error), "paths saved");
+    const auto loaded = loadPaths(temp / "paths.conf");
+    check(loaded.adb == paths.adb && loaded.aapt == paths.aapt &&
+          loaded.workstationApk == paths.workstationApk &&
+          loaded.browserPrintApk == paths.browserPrintApk, "paths restored exactly");
+#ifdef _WIN32
+    const char* adbName = "adb.exe";
+    const char* aaptName = "aapt.exe";
+#else
+    const char* adbName = "adb";
+    const char* aaptName = "aapt";
+#endif
+    for (const auto* version : {"9.0.0", "36.0.0"}) {
+        auto dir = temp / "build-tools" / version;
+        fs::create_directories(dir);
+        std::ofstream(dir / aaptName) << "fixture";
+    }
+    check(findAapt(pathText(temp / "platform-tools" / adbName)) ==
+          pathText(temp / "build-tools" / "36.0.0" / aaptName), "latest numeric build-tools version");
+    check(!inspectApk("aapt", pathText(temp / "missing.apk")).valid(), "missing APK rejected");
+    fs::remove_all(temp);
 
     std::cout << "FleetDeck core tests passed.\n";
 }

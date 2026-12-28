@@ -18,7 +18,7 @@ int main() {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-    GLFWwindow* window = glfwCreateWindow(1080, 680, "FleetDeck", nullptr, nullptr);
+    GLFWwindow* window = glfwCreateWindow(1160, 760, "FleetDeck", nullptr, nullptr);
     if (!window) { glfwTerminate(); return 1; }
 
     glfwSetWindowSizeLimits(window, 680, 480, GLFW_DONT_CARE, GLFW_DONT_CARE);
@@ -28,6 +28,7 @@ int main() {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     fleetdeck::applyTheme();
+    fleetdeck::configureFont();
     if (!ImGui_ImplGlfw_InitForOpenGL(window, true)) {
         ImGui::DestroyContext();
         glfwDestroyWindow(window);

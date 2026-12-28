@@ -85,7 +85,7 @@ ProcessResult runProcess(const std::string& executable,
                          const std::vector<std::string>& arguments,
                          std::chrono::milliseconds timeout) {
     ProcessResult result;
-    if (executable.empty()) { result.error = "ADB executable is empty"; return result; }
+    if (executable.empty()) { result.error = "Executable path is empty"; return result; }
     const auto deadline = std::chrono::steady_clock::now() + timeout;
 
 #ifdef _WIN32
@@ -120,7 +120,7 @@ ProcessResult runProcess(const std::string& executable,
     PROCESS_INFORMATION pi{};
     if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE,
                         CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
-        result.error = "Cannot launch ADB (Windows error " +
+        result.error = "Cannot launch executable (Windows error " +
                        std::to_string(GetLastError()) + ")";
         return result;
     }
@@ -184,7 +184,7 @@ ProcessResult runProcess(const std::string& executable,
     if (rc == 0) rc = posix_spawnp(&child, executable.c_str(), &actions, nullptr, argv.data(), environ);
     posix_spawn_file_actions_destroy(&actions);
     if (rc != 0) {
-        result.error = "Cannot launch ADB: " + std::string(std::strerror(rc));
+        result.error = "Cannot launch executable: " + std::string(std::strerror(rc));
         return result;
     }
     writePipe.close();
