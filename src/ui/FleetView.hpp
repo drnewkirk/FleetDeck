@@ -6,6 +6,7 @@ class FleetView {
 public:
     explicit FleetView(Paths& paths);
     void draw(const std::vector<Device>& devices);
+    bool disableAutoRotate() const { return fleet_.at("options").at("disable_auto_rotate").get<bool>(); }
 private:
     Paths& paths_;
     Json fleet_ = newFleet();

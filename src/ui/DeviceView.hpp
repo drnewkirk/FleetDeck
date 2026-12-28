@@ -2,6 +2,8 @@
 #include "adb/AdbClient.hpp"
 #include "ui/InstallationView.hpp"
 #include "ui/FleetView.hpp"
+#include "ui/InventoryView.hpp"
+#include "ui/SetupView.hpp"
 #include <array>
 #include <future>
 #include <set>
@@ -18,6 +20,8 @@ private:
     Paths paths_;
     InstallationView installation_;
     FleetView fleet_;
+    InventoryView inventory_;
+    SetupView setup_;
     void collect();
     std::array<char, 4096> adbPath_{};
     std::future<DiscoveryResult> discovery_;

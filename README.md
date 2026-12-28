@@ -2,6 +2,90 @@
 
 Native, offline-first provisioning and support console for Operations Workstation.
 
+## Phase 4B (v0.4.1): initial setup
+
+Use one authorized USB tablet. The Provisioning tab now contains Inventory
+and Initial setup. After choosing approved APKs in Installation Sources and
+selecting the device, review the selected operations and confirm the serial.
+
+Selected operations, in execution order:
+1. Install Workstation if missing.
+2. Establish and verify Workstation device ownership (if selected).
+3. Install Browser Print if missing.
+4. Grant and verify Workstation runtime permissions (Bluetooth on API 31+,
+   camera and location).
+5. Enable and verify the on-screen keyboard with a hardware keyboard.
+6. Disable and verify auto-rotate. The initial checkbox default comes from
+   the fleet profile unless manually changed for this session.
+
+The job reruns inventory, checks the USB hardware serial and owner, and
+verifies required APK package names and cryptographic signatures before any
+write. For initial setup, packages already installed are skipped; the
+installer requests no replacement with Android's -R flag. Existing signatures
+are not replaced or compared in this phase. Verify the APK comes from your
+approved source: signature verification does not identify a trusted publisher.
+Signer SHA-256 fingerprints are shown in the setup log.
+
+Choose AAPT from Android SDK build-tools, which also provides apksigner.
+For Linux FleetDeck invokes the adjacent apksigner executable if available;
+otherwise and on Windows it invokes Java with the adjacent lib/apksigner.jar.
+Java must be available through JAVA_HOME or PATH. APK signatures are verified
+for the selected device API level. A missing tool or invalid APK stops the
+job before any writes.
+
+Already-provisioned devices and devices in kiosk mode must not use initial
+setup. Other owners, unknown status and extra users/accounts block the operation.
+A failure stops subsequent steps; completed changes are not rolled back. Device
+ownership is persistent and may need authorized removal or a factory reset.
+After a failed or timed-out operation inspect the tablet and rerun inventory.
+
+This pilot does NOT import credentials, provision Bluetooth or Wi-Fi, assign
+printers, activate kiosk, remove owners, uninstall apps or reset devices.
+It does not add factory reset restrictions. In-place updates and multi-device
+write operations remain future milestones.
+
+Core setup tests use a simulated ADB backend. They verify fail-closed behavior,
+required APK checks before writing, non-replacing installs, resume behavior
+and optional operations. Live Linux GUI, Android and Windows validation are
+still required.
+
+## Phase 4A (v0.4.0): inventory and device preflight
+
+Select authorized devices on the Devices tab, open Provisioning, and click
+Run preflight. Each selected connection is inspected in a background worker.
+Select a result row to see details. Stop after current prevents further queued
+checks; it does not interrupt an Android shell command already running.
+
+The report includes physical serial, SDK, owner, installed package versions,
+Bluetooth address, Android users, account count when relevant, keyboard and
+rotation settings, and provisioning status from the existing Workstation
+provider. The account count is parsed from Android's dump; account names
+and raw dump output are not displayed or written to logs.
+
+Eligibility is advisory, not approval to modify a tablet:
+- New candidate: basic ownership, package, hardware identity, user and account
+  checks passed. Actual device-owner eligibility and signing compatibility
+  still need verification.
+- Incomplete setup: Workstation owns the tablet but provisioning is incomplete.
+- Already provisioned: use an in-place update rather than importing settings again.
+- Exit kiosk first: maintenance is needed before initial provisioning.
+- Blocked or review required: ownership, identity, prerequisites or status cannot
+  safely be assumed. USB and wireless connections reporting duplicate hardware
+  serials or Bluetooth addresses are blocked in the report.
+
+This step runs only read queries and never installs APKs, establishes device
+ownership, configures Wi-Fi, changes settings or enters kiosk. It does not
+validate APK signatures or profile compatibility with a particular tablet;
+those checks are planned before write operations. Results are a snapshot,
+not a persistent authorization. Device checks need to be repeated before writes.
+
+The inventory tests can run independently of the GUI and JSON library:
+```sh
+g++ -std=c++20 -pthread -Isrc tests/InventoryTests.cpp src/provision/Inventory.cpp src/adb/Process.cpp -o /tmp/fleetdeck_inventory_tests
+/tmp/fleetdeck_inventory_tests
+```
+The same tests are registered with CTest.
+
 ## Phase 3 (v0.3.0)
 
 The Fleet Configuration tab edits private provisioning profiles. Open a previous

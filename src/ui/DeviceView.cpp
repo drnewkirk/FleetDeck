@@ -13,7 +13,7 @@ DeviceView::DeviceView() : paths_(loadPaths(settingsFile())), installation_(path
 }
 
 void DeviceView::refresh() {
-    if (discovery_.valid()) return;
+    if (discovery_.valid() || setup_.busy()) return;
     status_ = "Discovering ADB devices...";
     failed_ = false;
     std::string path(adbPath_.data());
@@ -54,9 +54,11 @@ void DeviceView::collect() {
 
 void DeviceView::draw() {
     collect();
+    inventory_.collect();
+    setup_.collect();
     ImGui::TextUnformatted("FleetDeck");
     ImGui::SameLine();
-    ImGui::TextDisabled("v0.3.0");
+    ImGui::TextDisabled("v0.4.1");
     ImGui::Separator();
     if (ImGui::BeginTabBar("mainTabs")) {
         if (ImGui::BeginTabItem("Devices")) {
@@ -71,6 +73,20 @@ void DeviceView::draw() {
             fleet_.draw(devices_);
             ImGui::EndTabItem();
         }
+        if (ImGui::BeginTabItem("Provisioning")) {
+            if (ImGui::BeginTabBar("provisioningTabs")) {
+                if (ImGui::BeginTabItem("Inventory")) {
+                    inventory_.draw(devices_,selected_,paths_.adb,discovery_.valid() || setup_.busy());
+                    ImGui::EndTabItem();
+                }
+                if (ImGui::BeginTabItem("Initial setup")) {
+                    setup_.draw(devices_,selected_,paths_,discovery_.valid() || inventory_.busy(),fleet_.disableAutoRotate());
+                    ImGui::EndTabItem();
+                }
+                ImGui::EndTabBar();
+            }
+            ImGui::EndTabItem();
+        }
         ImGui::EndTabBar();
     }
 }
@@ -78,7 +94,7 @@ void DeviceView::draw() {
 void DeviceView::drawDevices() {
     ImGui::Spacing();
     ImGui::TextUnformatted("ADB executable");
-    ImGui::BeginDisabled(discovery_.valid());
+    ImGui::BeginDisabled(discovery_.valid() || setup_.busy());
     ImGui::SetNextItemWidth(-250);
     ImGui::InputTextWithHint("##adb", "ADB executable path", adbPath_.data(), adbPath_.size());
     ImGui::SameLine();
