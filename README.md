@@ -2,6 +2,45 @@
 
 Native, offline-first provisioning and support console for Operations Workstation.
 
+## Phase 3 (v0.3.0)
+
+The Fleet Configuration tab edits private provisioning profiles. Open a previous
+Python schema-version-2 fleet JSON, or create a new profile. Save As to a new
+file when importing version 2; FleetDeck writes version 3 and refuses to
+overwrite a legacy profile or unrelated JSON. The Python script still requires
+the original v2 file. This milestone does not provision tablets.
+
+- Fleet defaults: display name, web URL, administrator PIN, emergency password,
+  and WPA2-Personal SSID/password. Credentials are shown while typing unless
+  Hide passwords is selected.
+- Fleet switches: configure operational Wi-Fi (optional) and disable auto-rotate
+  (on by default). Wi-Fi configuration always specifies the device MAC.
+- Device overrides: add a physical tablet serial manually or from an authorized
+  USB device. Each enabled field overrides the fleet default; unchecked fields
+  inherit it. Wi-Fi is overridden as a group. Wireless connection endpoints
+  are not physical serials and are deliberately not used as override keys.
+- Bluetooth addresses will be acquired during provisioning. Printer assignment
+  stays manual and initial kiosk activation stays off.
+- Validate, Save, and Save As do not run ADB or modify Android settings.
+
+The version-3 format extends version 2 with an options object
+(configure_wifi, disable_auto_rotate) and a devices object keyed by serial.
+Each device entry holds only the overridden fields. The application's display
+name remains the Operations button label, not the signed APK package name.
+PINs are strings so leading zeros are preserved.
+
+By default the editor uses the FleetDeck user configuration directory.
+The last opened/saved profile path is remembered in paths.conf. Prefer saving
+private profiles outside the Git repository. They contain plaintext credentials.
+On Linux, new/updated profiles are written atomically with mode 0600. On Windows,
+the selected directory's ACL is inherited; choose a private user directory.
+Saving is explicit. Open and New prompt before discarding edits; closing the
+application does not automatically save edits.
+
+The core test suite includes JSON validation, legacy import, round-trip,
+override inheritance, optional Wi-Fi, and malformed-input tests. The Phase 3
+GUI and new JSON-dependent tests require a local build with vcpkg.
+
 ## Phase 2 (v0.2.0)
 
 FleetDeck discovers ADB devices using `adb devices -l`, displays model and
@@ -35,7 +74,7 @@ Install prerequisites if needed:
 
 ```sh
 sudo dnf install gcc-c++ cmake ninja-build git curl zip unzip tar \
-  pkgconf-pkg-config autoconf autoconf-archive automake libtool dbus-devel gtk3-devel \
+  pkgconf-pkg-config autoconf autoconf-archive automake libtool perl-core dbus-devel gtk3-devel \
   libX11-devel libXext-devel libXrandr-devel libXinerama-devel \
   libXcursor-devel libXi-devel mesa-libGL-devel wayland-devel \
   wayland-protocols-devel libxkbcommon-devel

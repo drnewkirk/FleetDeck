@@ -7,7 +7,7 @@
 
 namespace fleetdeck {
 
-DeviceView::DeviceView() : paths_(loadPaths(settingsFile())), installation_(paths_) {
+DeviceView::DeviceView() : paths_(loadPaths(settingsFile())), installation_(paths_), fleet_(paths_) {
     setInput(adbPath_.data(), adbPath_.size(), paths_.adb);
     refresh();
 }
@@ -56,7 +56,7 @@ void DeviceView::draw() {
     collect();
     ImGui::TextUnformatted("FleetDeck");
     ImGui::SameLine();
-    ImGui::TextDisabled("v0.2.0");
+    ImGui::TextDisabled("v0.3.0");
     ImGui::Separator();
     if (ImGui::BeginTabBar("mainTabs")) {
         if (ImGui::BeginTabItem("Devices")) {
@@ -65,6 +65,10 @@ void DeviceView::draw() {
         }
         if (ImGui::BeginTabItem("Installation Sources")) {
             installation_.draw();
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Fleet Configuration")) {
+            fleet_.draw(devices_);
             ImGui::EndTabItem();
         }
         ImGui::EndTabBar();

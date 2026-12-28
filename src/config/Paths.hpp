@@ -10,6 +10,7 @@ struct Paths {
     std::string aapt;
     std::string workstationApk;
     std::string browserPrintApk;
+    std::string fleetProfile;
 };
 
 std::string pathText(const fs::path& path);

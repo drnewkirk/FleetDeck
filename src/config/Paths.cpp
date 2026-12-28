@@ -113,6 +113,7 @@ Paths loadPaths(const fs::path& path) {
         else if (key == "aapt") settings.aapt = value;
         else if (key == "workstation") settings.workstationApk = value;
         else if (key == "browserPrint") settings.browserPrintApk = value;
+        else if (key == "fleetProfile") settings.fleetProfile = value;
     }
     if (settings.adb.empty()) settings.adb = findAdb();
     if (settings.aapt.empty()) settings.aapt = findAapt(settings.adb);
@@ -130,7 +131,8 @@ bool savePaths(const fs::path& path, const Paths& settings, std::string& error) 
     out << "adb " << std::quoted(settings.adb) << '\n'
         << "aapt " << std::quoted(settings.aapt) << '\n'
         << "workstation " << std::quoted(settings.workstationApk) << '\n'
-        << "browserPrint " << std::quoted(settings.browserPrintApk) << '\n';
+        << "browserPrint " << std::quoted(settings.browserPrintApk) << '\n'
+        << "fleetProfile " << std::quoted(settings.fleetProfile) << '\n';
     out.close();
     if (!out) { error = "Unable to save local path settings."; return false; }
     return true;

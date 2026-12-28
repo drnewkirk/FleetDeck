@@ -1,6 +1,7 @@
 #pragma once
 #include "adb/AdbClient.hpp"
 #include "ui/InstallationView.hpp"
+#include "ui/FleetView.hpp"
 #include <array>
 #include <future>
 #include <set>
@@ -16,6 +17,7 @@ private:
     void drawDevices();
     Paths paths_;
     InstallationView installation_;
+    FleetView fleet_;
     void collect();
     std::array<char, 4096> adbPath_{};
     std::future<DiscoveryResult> discovery_;
