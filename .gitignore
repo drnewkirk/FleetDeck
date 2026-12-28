@@ -1,0 +1,15 @@
+.idea/
+cmake-build-*/
+build/
+build-*/
+out/
+vcpkg_installed/
+CMakeUserPresets.json
+*.apk
+*.jks
+*.keystore
+fleet.json
+profiles/
+provisioning-configs/
+platform-tools/
+logs/
