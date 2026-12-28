@@ -89,6 +89,17 @@ Json effectiveConfig(const Json& fleet, const std::string& serial) {
     return c;
 }
 
+Json providerPayload(const Json& effective,const std::string& bluetoothMac) {
+    return {{"schema_version",2},
+            {"operations_label",effective.at("operations_label")},
+            {"operations_url",effective.at("operations_url")},
+            {"admin_pin",effective.at("admin_pin")},
+            {"emergency_password",effective.at("emergency_password")},
+            {"bluetooth_address",bluetoothMac},
+            {"wifi",effective.at("options").at("configure_wifi").get<bool>() ?
+                effective.at("wifi") : Json(nullptr)}};
+}
+
 std::vector<std::string> validateFleet(const Json& fleet) {
     std::vector<std::string> errors;
     auto allowed = fields;

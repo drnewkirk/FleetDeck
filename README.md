@@ -2,6 +2,87 @@
 
 Native, offline-first provisioning and support console for Operations Workstation.
 
+For Linux and Windows release builds, see [RELEASE-TESTING.md](RELEASE-TESTING.md).
+The included GitHub Actions workflow produces candidate archives after native
+compile/test jobs succeed. Phase 6 and wireless deployment are deferred.
+
+## Phase 5 (v0.5.0): experimental batch USB provisioning
+
+The Provisioning > Batch (Experimental) tab combines Initial setup and
+Configuration import for selected USB tablets. Multi-tablet physical testing
+is pending. The existing single-device tabs are unchanged.
+
+Select authorized USB devices, choose operations, acknowledge the experimental
+status, and review the target list before starting. The job snapshots device
+selections, APK paths, per-device effective profile and all switches.
+Wi-Fi configuration is controlled by the fleet setting; autojoin is optional.
+Disable auto-rotate initially follows the fleet setting. Kiosk is never enabled,
+printers are not assigned, and installed apps are not replaced.
+
+All selected devices are inventoried before the first write; duplicate hardware
+serials or Bluetooth addresses are blocked. Already-completed tablets are
+skipped. Each ready device is rechecked before running the existing setup
+and import engines sequentially. The target hardware identity is verified again
+before importing credentials. APK verification repeats for each tablet that
+requires installation. One device's failure does not prevent other eligible
+devices from running. Stop after current tablet finishes both selected phases
+for the active device, then stops the queue. Stopping during preflight prevents
+all writes. Partial changes are not rolled back; review inventory before
+retrying. A completed configuration is never reimported by batch mode.
+
+Select result rows to see individual logs, or copy the batch report. Logs are
+held in memory and exclude the private payload. The batch engine uses the
+existing stdin transfer and verification mechanisms; no wireless ADB operation
+is introduced. The app should not be closed during a write; closing requests
+a stop and waits for the active worker.
+
+Run the CTest batch suite alongside existing tests. Simulated multi-device
+tests cover independent failures, duplicate MACs, cancellation, already
+provisioned devices, identity changes and prerequisites. Physical multi-tablet
+and Windows validation remain outstanding.
+
+## Phase 4C (v0.4.2): configuration import
+
+After Initial setup completes, select the same USB tablet and open
+Provisioning > Configuration import. Confirm the display name, URL and Wi-Fi
+options. The current Fleet Configuration editor contents (including unsaved
+changes and hardware-serial overrides) are used. Credentials are never shown
+in the import confirmation or log.
+
+The importer checks ownership, hardware serial, Bluetooth hardware address,
+provider status and kiosk state. It constructs the Android provider's exact
+version-2 seven-field payload from the version-3 FleetDeck profile. It sends
+the payload via ADB shell -T content write stdin, without putting credentials
+in arguments, temporary files, or captured process output. A random job ID
+identifies the receipt. It does not reset existing credentials or automatically
+retry a failed/uncertain transfer.
+
+If Configure operational Wi-Fi is unchecked, the payload uses wifi:null and
+leaves existing Wi-Fi settings alone. Otherwise the device must support API 33+
+and the Android provider must confirm a saved profile with device MAC.
+Enable Wi-Fi autojoin after verification is optional and requires Wi-Fi
+configuration. The provider can confirm the autojoin request, not that the
+tablet can reach the operational network. Test connection on site.
+
+After an OK receipt, FleetDeck checks configured PIN, emergency password,
+Bluetooth address, completed status, and (when requested) Wi-Fi device MAC.
+It recreates MainActivity, leaving persistent kiosk disabled. Printer
+assignment remains manual. The app's existing pairing barcode uses the
+provisioned Bluetooth address. The provider receipt and configured flags are
+the verification mechanism: the provider does not expose credentials or echo
+the server URL/display label. Check these and the barcode on the tablet.
+
+A failure after an OK receipt can leave a valid saved configuration. Review
+inventory and the step that failed; do not reimport a completed tablet.
+This phase does not add a standalone recovery action to enable a previously
+deferred Wi-Fi profile; the existing Python enable-wifi operation or authorized
+Android maintenance remains available.
+
+The Linux private stdin and receipt-flow tests passed with a simulated tablet
+and a real subprocess. The full JSON-dependent suite and GUI need a local
+vcpkg build; Windows process transport and actual Android import require
+physical validation.
+
 ## Phase 4B (v0.4.1): initial setup
 
 Use one authorized USB tablet. The Provisioning tab now contains Inventory

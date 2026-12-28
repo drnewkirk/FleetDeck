@@ -1,5 +1,6 @@
 #include "adb/AdbClient.hpp"
 #include <sstream>
+#include <algorithm>
 
 namespace fleetdeck {
 
@@ -47,13 +48,49 @@ std::vector<Device> parseDevices(const std::string& output) {
     return devices;
 }
 
+void resolveUsbTransports(std::vector<Device>& devices,
+    const std::function<ProcessResult(const std::vector<std::string>&)>& query) {
+    // Windows ADB can omit usb: from devices -l. Use positive transport
+    // evidence rather than assuming every serial-shaped endpoint is USB.
+    auto trim=[](const std::string& s) {
+        auto first=s.find_first_not_of(" \t\r\n");
+        return first==std::string::npos?std::string{}:
+            s.substr(first,s.find_last_not_of(" \t\r\n")-first+1);
+    };
+    auto unknown=[](const Device& d) {
+        return d.authorized() && (d.transport.empty() || d.transport=="ADB");
+    };
+    if (!std::any_of(devices.begin(),devices.end(),unknown)) return;
+    for(auto& d:devices) {
+        if(!unknown(d)) continue;
+        auto path=query({"-s",d.serial,"get-devpath"});
+        auto value=trim(path.output);
+        if(path.ok() && value.starts_with("usb:") && value.size()>4 &&
+           value.find_first_of(" \t\r\n")==std::string::npos) d.transport="USB";
+    }
+    // ADB -d selects a physical USB transport and refuses ambiguous targets.
+    // This fallback can prove a single USB connection even if devpath is unknown.
+    if(std::any_of(devices.begin(),devices.end(),unknown)) {
+        auto serial=query({"-d","get-serialno"});
+        if(serial.ok()) {
+            auto value=trim(serial.output);
+            for(auto& d:devices) if(unknown(d) && d.serial==value) d.transport="USB";
+        }
+    }
+}
+
 DiscoveryResult discoverDevices(const std::string& adbPath) {
     DiscoveryResult result;
     result.process = runProcess(adbPath, {"devices", "-l"});
     if (result.process.ok()) {
         if (result.process.output.find("List of devices attached") == std::string::npos)
             result.process.error = "ADB did not return a device list";
-        else result.devices = parseDevices(result.process.output);
+        else {
+            result.devices = parseDevices(result.process.output);
+            resolveUsbTransports(result.devices,[&](const auto& args) {
+                return runProcess(adbPath,args,std::chrono::seconds(3));
+            });
+        }
     }
     return result;
 }

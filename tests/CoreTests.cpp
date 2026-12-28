@@ -99,6 +99,15 @@ int main(int argc, char** argv) {
     check(effectiveConfig(fleet,"TEST001")["operations_label"] == "Receiving", "override applied");
     check(effectiveConfig(fleet,"TEST002")["operations_label"] == "Operations", "defaults inherited");
     check(effectiveConfig(fleet,"TEST001")["admin_pin"] == "012345", "PIN preserves leading zero");
+    auto payload = providerPayload(effectiveConfig(fleet,"TEST001"),"AC:12:34:56:78:90");
+    check(payload.size()==7 && payload["schema_version"]==2 &&
+          payload["operations_label"]=="Receiving" && payload["admin_pin"]=="012345" &&
+          payload["bluetooth_address"]=="AC:12:34:56:78:90" &&
+          payload["wifi"]["mac_randomization"]=="none" && !payload.contains("options"),
+          "provider schema and override");
+    auto skip = effectiveConfig(fleet,"TEST001");
+    skip["options"]["configure_wifi"]=false;
+    check(providerPayload(skip,"AC:12:34:56:78:90")["wifi"].is_null(),"optional Wi-Fi payload");
     check(saveFleet(temp / "fleet.json",fleet,error), "fleet saved");
 #ifndef _WIN32
     check((fs::status(temp / "fleet.json").permissions() &

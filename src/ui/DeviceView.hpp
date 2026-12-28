@@ -4,6 +4,8 @@
 #include "ui/FleetView.hpp"
 #include "ui/InventoryView.hpp"
 #include "ui/SetupView.hpp"
+#include "ui/ImportView.hpp"
+#include "ui/BatchView.hpp"
 #include <array>
 #include <future>
 #include <set>
@@ -22,6 +24,8 @@ private:
     FleetView fleet_;
     InventoryView inventory_;
     SetupView setup_;
+    ImportView import_;
+    BatchView batch_;
     void collect();
     std::array<char, 4096> adbPath_{};
     std::future<DiscoveryResult> discovery_;

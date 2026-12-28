@@ -1,6 +1,7 @@
 #include "adb/Process.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <thread>
 #include <stdexcept>
@@ -17,6 +18,7 @@
 #include <fcntl.h>
 #include <spawn.h>
 #include <sys/wait.h>
+#include <sys/socket.h>
 #include <unistd.h>
 extern char** environ;
 #endif
@@ -81,11 +83,15 @@ struct Fd {
 #endif
 }
 
-ProcessResult runProcess(const std::string& executable,
+static ProcessResult runProcessImpl(const std::string& executable,
                          const std::vector<std::string>& arguments,
-                         std::chrono::milliseconds timeout) {
+                         std::chrono::milliseconds timeout,
+                         std::string_view privateInput, bool privateMode) {
     ProcessResult result;
     if (executable.empty()) { result.error = "Executable path is empty"; return result; }
+    if (privateMode && (privateInput.empty() || privateInput.size() > 8192)) {
+        result.error = "Invalid private input size"; return result;
+    }
     const auto deadline = std::chrono::steady_clock::now() + timeout;
 
 #ifdef _WIN32
@@ -98,17 +104,23 @@ ProcessResult runProcess(const std::string& executable,
         return result;
     }
     SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
-    Handle readPipe, writePipe, input;
+    Handle readPipe, writePipe, input, inputWriter;
     if (!CreatePipe(&readPipe.value, &writePipe.value, &sa, 0) ||
         !SetHandleInformation(readPipe.value, HANDLE_FLAG_INHERIT, 0)) {
         result.error = "Could not create process pipes";
         return result;
     }
-    input.value = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                              &sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (input.value == INVALID_HANDLE_VALUE) {
-        result.error = "Could not open NUL";
-        return result;
+    if (privateMode) {
+        if (!CreatePipe(&input.value,&inputWriter.value,&sa,16384) ||
+            !SetHandleInformation(inputWriter.value,HANDLE_FLAG_INHERIT,0)) {
+            result.error = "Could not create private input pipe"; return result;
+        }
+    } else {
+        input.value = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                  &sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (input.value == INVALID_HANDLE_VALUE) {
+            result.error = "Could not open NUL"; return result;
+        }
     }
 
     STARTUPINFOW si{};
@@ -126,6 +138,26 @@ ProcessResult runProcess(const std::string& executable,
     }
     Handle process{pi.hProcess}, primaryThread{pi.hThread};
     writePipe.close();
+    input.close();
+    std::atomic<bool> inputOk{!privateMode}, writerDone{!privateMode};
+    std::thread writer;
+    if (privateMode) {
+        try {
+            writer=std::thread([&] {
+                DWORD count=0;
+                inputOk=WriteFile(inputWriter.value,privateInput.data(),
+                    static_cast<DWORD>(privateInput.size()),&count,nullptr) &&
+                    count==privateInput.size();
+                inputWriter.close();
+                writerDone=true;
+            });
+        } catch (...) {
+            TerminateProcess(process.value,1);
+            WaitForSingleObject(process.value,1000);
+            result.error="Could not start private input transfer";
+            return result;
+        }
+    }
     auto drain = [&]() {
         char buffer[4096];
         DWORD available = 0, count = 0;
@@ -136,7 +168,7 @@ ProcessResult runProcess(const std::string& executable,
             if (!ReadFile(readPipe.value, buffer,
                           std::min<DWORD>(available, sizeof(buffer)), &count, nullptr)
                 || count == 0) break;
-            appendOutput(result, buffer, count);
+            if (!privateMode) appendOutput(result, buffer, count);
         }
     };
     for (;;) {
@@ -158,6 +190,15 @@ ProcessResult runProcess(const std::string& executable,
             break;
         }
     }
+    if (writer.joinable()) {
+        // The child has exited or been terminated. Cancel any outstanding write.
+        while (!writerDone.load()) {
+            CancelSynchronousIo(writer.native_handle());
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        writer.join();
+        if (!inputOk.load() && result.error.empty()) result.error="Private input transfer incomplete";
+    }
 #else
     int pipes[2];
     if (pipe2(pipes, O_CLOEXEC) != 0) {
@@ -165,7 +206,17 @@ ProcessResult runProcess(const std::string& executable,
         return result;
     }
     Fd readPipe{pipes[0]}, writePipe{pipes[1]};
-    Fd input{::open("/dev/null", O_RDONLY | O_CLOEXEC)};
+    Fd input, inputWriter;
+    if (privateMode) {
+        int pair[2];
+        if (socketpair(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0,pair)!=0) {
+            result.error="Could not create private input channel"; return result;
+        }
+        input.value=pair[0]; inputWriter.value=pair[1];
+        if (fcntl(inputWriter.value,F_SETFL,O_NONBLOCK)<0) {
+            result.error="Could not prepare input channel"; return result;
+        }
+    } else input.value=::open("/dev/null", O_RDONLY | O_CLOEXEC);
     if (input.value < 0 || fcntl(readPipe.value, F_SETFL, O_NONBLOCK) < 0) {
         result.error = "Could not prepare process pipes";
         return result;
@@ -188,18 +239,30 @@ ProcessResult runProcess(const std::string& executable,
         return result;
     }
     writePipe.close();
+    input.close();
+    std::size_t sent=0;
+    auto sendInput=[&] {
+        if (inputWriter.value<0) return;
+        auto n=send(inputWriter.value,privateInput.data()+sent,privateInput.size()-sent,MSG_NOSIGNAL);
+        if (n>0) sent+=static_cast<std::size_t>(n);
+        else if (n<0 && errno!=EAGAIN && errno!=EWOULDBLOCK && errno!=EINTR) {
+            inputWriter.close(); result.error="Private input transfer incomplete"; return;
+        }
+        if (sent==privateInput.size()) inputWriter.close();
+    };
 
     auto drain = [&]() {
         char buffer[4096];
         for (int i = 0; i < 64; ++i) {
             const ssize_t count = read(readPipe.value, buffer, sizeof(buffer));
-            if (count > 0) appendOutput(result, buffer, static_cast<std::size_t>(count));
+            if (count > 0) { if (!privateMode) appendOutput(result, buffer, static_cast<std::size_t>(count)); }
             else if (count < 0 && errno == EINTR) continue;
             else break;
         }
     };
     int status = 0;
     for (;;) {
+        sendInput();
         drain();
         const pid_t done = waitpid(child, &status, WNOHANG);
         if (done == child) {
@@ -221,7 +284,18 @@ ProcessResult runProcess(const std::string& executable,
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(25));
     }
+    if (privateMode && sent!=privateInput.size() && result.error.empty())
+        result.error="Private input transfer incomplete";
 #endif
     return result;
+}
+
+ProcessResult runProcess(const std::string& executable,const std::vector<std::string>& arguments,
+                         std::chrono::milliseconds timeout) {
+    return runProcessImpl(executable,arguments,timeout,{},false);
+}
+ProcessResult runPrivateProcess(const std::string& executable,const std::vector<std::string>& arguments,
+                                std::string_view input,std::chrono::milliseconds timeout) {
+    return runProcessImpl(executable,arguments,timeout,input,true);
 }
 }
